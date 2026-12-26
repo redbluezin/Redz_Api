@@ -18,4 +18,11 @@ echo "Host: $HOST"
 echo "Porta: $PORT"
 echo "Autenticação: ativada"
 
+export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
+
+if ! command -v fcc-server >/dev/null 2>&1; then
+    echo "ERRO: fcc-server não encontrado no PATH."
+    exit 1
+fi
+
 exec fcc-server
