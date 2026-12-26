@@ -1,41 +1,43 @@
+
 #!/bin/sh
 set -eu
 
 REPO="Alishahryar1/free-claude-code"
 BASE="https://raw.githubusercontent.com/$REPO"
 
-# Token obrigatório para não deixar sua API pública sem proteção.
+# Autenticação obrigatória
 if [ -z "${FCC_AUTH_TOKEN:-}" ]; then
-    echo "ERRO: configure FCC_AUTH_TOKEN nas variáveis da Railway."
+    echo "ERRO: configure FCC_AUTH_TOKEN na Railway."
     exit 1
 fi
 
 export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
 
-# Configura o servidor para aceitar conexões externas com autenticação.
+# Diretório de configuração
 mkdir -p "$HOME/.fcc"
 
 ENV_FILE="$HOME/.fcc/.env"
 TMP_ENV="$(mktemp)"
 
+# Preserva configurações anteriores, removendo as que serão atualizadas.
 if [ -f "$ENV_FILE" ]; then
-    sed -E '/^(HOST|PORT|PROXY_AUTH_ENABLED|ANTHROPIC_AUTH_TOKEN)=/d' \
+    sed -E \
+        '/^(HOST|PORT|PROXY_AUTH_ENABLED|ANTHROPIC_AUTH_TOKEN)=/d' \
         "$ENV_FILE" > "$TMP_ENV"
 fi
 
 {
     cat "$TMP_ENV"
     echo "HOST=0.0.0.0"
-    echo "PORT=${PORT:-8082}"
+    echo "PORT=${PORT:-8080}"
     echo "PROXY_AUTH_ENABLED=true"
     echo "ANTHROPIC_AUTH_TOKEN=$FCC_AUTH_TOKEN"
 } > "$ENV_FILE"
 
 rm -f "$TMP_ENV"
 
-# Instala somente se ainda não existir.
+# Instala somente se necessário.
 if ! command -v fcc-server >/dev/null 2>&1; then
-
     echo "Buscando versão mais recente do FCC..."
 
     VERSION=$(curl -fsSL \
@@ -50,19 +52,18 @@ if ! command -v fcc-server >/dev/null 2>&1; then
 
     INSTALLER="$(mktemp)"
 
+    trap 'rm -f "$INSTALLER" "$INSTALLER.new"' EXIT
+
     echo "Baixando FCC $VERSION..."
 
     curl -fsSL \
         "$BASE/v$VERSION/scripts/install.sh" \
         -o "$INSTALLER"
 
-    # Desativa agentes opcionais e exclui completamente o Pi.
+    # Desativa instalações de agentes opcionais.
     sed -E \
-        -e 's/^install_claude=1$/install_claude=1/' \
-        -e 's/^install_codex=1$/install_codex=1/' \
         -e 's/^install_pi=1$/install_pi=0/' \
         -e 's/^install_opencode=1$/install_opencode=0/' \
-        -e 's/^install_cline=1$/install_cline=0/' \
         -e 's/^install_hermes=1$/install_hermes=0/' \
         -e 's/^install_dsh=1$/install_dsh=0/' \
         -e 's/^install_grok=1$/install_grok=0/' \
@@ -73,28 +74,36 @@ if ! command -v fcc-server >/dev/null 2>&1; then
 
     mv "$INSTALLER.new" "$INSTALLER"
 
-    # Confere se o Pi realmente foi desativado.
     if grep -q '^install_pi=1$' "$INSTALLER"; then
         echo "ERRO: não foi possível desativar o Pi."
         exit 1
     fi
 
-    echo "Instalando FCC sem Pi..."
+    echo "Instalando FCC..."
 
     FCC_INSTALL_VERSION="$VERSION" \
     _FCC_INSTALLER_RELEASE="$VERSION" \
     sh "$INSTALLER"
 
     rm -f "$INSTALLER"
+    trap - EXIT
 fi
 
-# Atualiza o PATH após a instalação.
+# Atualiza PATH
 export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
 
+# Verifica instalação
 if ! command -v fcc-server >/dev/null 2>&1; then
     echo "ERRO: fcc-server não foi encontrado."
     exit 1
 fi
+
+echo "================================"
+echo "FCC instalado e configurado!"
+echo "Host: 0.0.0.0"
+echo "Porta: ${PORT:-8080}"
+echo "Autenticação: ativada"
+echo "================================"
 
 echo "Iniciando FCC..."
 
